@@ -7,7 +7,7 @@ export const WALLET_DATA = {
   balance: 1247.50,
   currency: 'USD',
   lastTopUp: { date: '2026-02-28', amount: 500 },
-  autoRecharge: { enabled: true, threshold: 100, amount: 500 },
+  autoRecharge: { enabled: true, threshold: 100, amount: 1000 },
   estimatedDaysRemaining: 18,
   avgDailySpend: 69.30,
 };
