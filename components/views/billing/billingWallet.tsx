@@ -32,7 +32,7 @@ export const BillingWallet = ({ isDarkMode, onRecharge, billingMode = 'prepaid' 
   const currencySymbol = currency === 'INR' ? '₹' : currency;
   const payments = paymentHistoryResponse?.data?.payments || [];
 
-  const autoRecharge = autoRechargeResponse?.data || { enabled: false, threshold: 100, amount: 500 };
+  const autoRecharge = autoRechargeResponse?.data || { enabled: false, threshold: 100, amount: 1000 };
 
   // Dynamic balance bar â€” scale based on actual balance (min ₹1,000 scale)
   const balanceScale = Math.max(balance, 1000);
@@ -226,7 +226,7 @@ export const BillingWallet = ({ isDarkMode, onRecharge, billingMode = 'prepaid' 
                       </label>
                       <input
                         type="number"
-                        min="100"
+                        min="1000"
                         value={localAmount}
                         onChange={(e) => setLocalAmount(e.target.value)}
                         className={cn(
@@ -234,14 +234,14 @@ export const BillingWallet = ({ isDarkMode, onRecharge, billingMode = 'prepaid' 
                           isDarkMode ? "bg-white/5 border-white/10 text-white focus:border-emerald-500/50" : "bg-slate-50 border-slate-200 text-slate-900 focus:border-emerald-500"
                         )}
                       />
-                      <p className={cn("text-[8px] mt-1 opacity-40", isDarkMode ? 'text-white' : 'text-slate-500')}>Min ₹100</p>
+                      <p className={cn("text-[8px] mt-1 opacity-40", isDarkMode ? 'text-white' : 'text-slate-500')}>Min ₹1000</p>
                     </div>
                     <button
                       onClick={() => {
                         const threshold = parseFloat(localThreshold);
                         const amount = parseFloat(localAmount);
-                        if (isNaN(threshold) || isNaN(amount) || threshold < 0 || amount < 100) {
-                          toast.error('Invalid settings: threshold must be ≥ 0 and amount must be ≥ ₹100');
+                        if (isNaN(threshold) || isNaN(amount) || threshold < 0 || amount < 1000) {
+                          toast.error('Invalid settings: threshold must be ≥ 0 and amount must be ≥ ₹1000');
                           return;
                         }
                         updateAutoRecharge.mutate({ threshold, amount });

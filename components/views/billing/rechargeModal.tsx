@@ -24,7 +24,7 @@ interface RechargeModalProps {
   isDarkMode: boolean;
 }
 
-const PRESET_AMOUNTS = [500, 1000, 2000, 5000];
+const PRESET_AMOUNTS = [1000, 2000, 5000, 10000];
 
 /** Compute GST breakdown client-side for preview only.
  *  The authoritative calculation always happens on the backend.
@@ -67,8 +67,8 @@ export const RechargeModal = ({ isOpen, onClose, isDarkMode }: RechargeModalProp
     if (isProcessing) return;
 
     const numAmount = parseFloat(amount);
-    if (isNaN(numAmount) || numAmount < 100) {
-      toast.error("Minimum recharge amount is ₹100");
+    if (isNaN(numAmount) || numAmount < 1000) {
+      toast.error("Minimum recharge amount is ₹1000");
       return;
     }
 
