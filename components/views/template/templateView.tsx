@@ -5,6 +5,7 @@ import { Template, TemplateCategory, TemplateFormData, TemplateStatus, TemplateT
 import { TemplateListPage } from './templateListPage';
 import { TemplateFormPage } from './templateFormPage';
 import { TemplatePreviewModal } from './templatePreviewModal';
+import { TemplateCategoryWarningModal, type TemplateCategoryWarning } from './templateCategoryWarningModal';
 import { toast } from '@/lib/toast';
 import { useCreateTemplateMutation, useGetAllTemplateQuery, useGetTemplateByIdQuery, usePermanentDeleteTemplateMutation, useResubmitTemplateMutation, useSoftDeleteTemplateMutation, useSubmitTemplateMutation, useSyncAllTemplateMutation, useSyncTemplateByIdMutation, useUpdateTemplateMutation, useGetDeletedTemplatesQuery, useRestoreTemplateMutation, normalizeDeletedTemplates } from '@/hooks/useTemplateQuery';
 import { useAuth } from '@/redux/selectors/auth/authSelector';
@@ -94,6 +95,7 @@ import { generateId, normalizePhoneCTAValue } from './templateUtils';
 
 type ViewMode = 'list' | 'create' | 'edit' | 'view';
 type TemplateComponent = Record<string, any>;
+type PendingCategoryWarning = { template_id: string; action: 'submit' | 'resubmit'; warning: TemplateCategoryWarning };
 
 export const TemplateView = () => {
     const { user, whatsappApiDetails } = useAuth();
@@ -105,6 +107,7 @@ export const TemplateView = () => {
     const [editTemplateById, setEditTemplateById] = useState<Template | null>(null);
     const [prefillData, setPrefillData] = useState<Partial<TemplateFormData> | undefined>(undefined);
     const [formKey, setFormKey] = useState(0);
+    const [categoryWarning, setCategoryWarning] = useState<PendingCategoryWarning | null>(null);
     const { data: templateData, isLoading: templateDataLoading } = useGetAllTemplateQuery();
     // Keep edit and preview as separate queries so they never share stale data.
     // Previously both were combined with `||` which caused the preview modal to always
@@ -166,9 +169,7 @@ export const TemplateView = () => {
             },
             onError: (error: any) => {
                 if (error?.response?.data?.error_code === 'TEMPLATE_CATEGORY_MISMATCH_WARNING') {
-                    const warning = error.response.data.category_warning;
-                    const proceed = window.confirm(`${warning?.message || error.response.data.message}\n\n${warning?.reason || ''}\n\nSubmit anyway? Meta makes the final category decision.`);
-                    if (proceed) submitTemplateMutate({ template_id, allowCategoryMismatch: true });
+                    setCategoryWarning({ template_id, action: 'submit', warning: error.response.data.category_warning || { message: error.response.data.message } });
                     return;
                 }
                 toast.error(error?.response?.data?.message || error?.message || 'Template submission failed!');
@@ -180,9 +181,7 @@ export const TemplateView = () => {
         reSubmitTemplateMutate({ template_id }, {
             onError: (error: any) => {
                 if (error?.response?.data?.error_code === 'TEMPLATE_CATEGORY_MISMATCH_WARNING') {
-                    const warning = error.response.data.category_warning;
-                    const proceed = window.confirm(`${warning?.message || error.response.data.message}\n\n${warning?.reason || ''}\n\nResubmit anyway? Meta makes the final category decision.`);
-                    if (proceed) reSubmitTemplateMutate({ template_id, allowCategoryMismatch: true });
+                    setCategoryWarning({ template_id, action: 'resubmit', warning: error.response.data.category_warning || { message: error.response.data.message } });
                     return;
                 }
                 toast.error(error?.response?.data?.message || error?.message || 'Template resubmission failed!');
@@ -472,6 +471,21 @@ export const TemplateView = () => {
                 onRestore={handleRestore}
                 onSync={handleSync}
             />
+
+            {categoryWarning && (
+                <TemplateCategoryWarningModal
+                    warning={categoryWarning.warning}
+                    action={categoryWarning.action}
+                    isDarkMode={isDarkMode}
+                    onCancel={() => setCategoryWarning(null)}
+                    onContinue={() => {
+                        const pending = categoryWarning;
+                        setCategoryWarning(null);
+                        if (pending.action === 'submit') submitTemplateMutate({ template_id: pending.template_id, allowCategoryMismatch: true });
+                        else reSubmitTemplateMutate({ template_id: pending.template_id, allowCategoryMismatch: true });
+                    }}
+                />
+            )}
 
             {/* Preview Modal */}
             {previewTemplate && (
