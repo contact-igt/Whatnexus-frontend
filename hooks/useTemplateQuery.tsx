@@ -69,8 +69,8 @@ export const useGetAllTemplateQuery = () => {
 export const useSubmitTemplateMutation = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (template_id: any) => {
-            return templateApis.submitTemplate(template_id)
+        mutationFn: ({ template_id, allowCategoryMismatch = false }: any) => {
+            return templateApis.submitTemplate(template_id, allowCategoryMismatch)
         },
         onSuccess: async (data, variables) => {
             await queryClient.invalidateQueries({ queryKey: ['templates'] });
@@ -78,6 +78,7 @@ export const useSubmitTemplateMutation = () => {
             toast.success(data?.message || 'Template submitted successfully!');
         },
         onError: (error: any) => {
+            if (error?.response?.data?.error_code === 'TEMPLATE_CATEGORY_MISMATCH_WARNING') return;
             toast.error(error?.response?.data?.message || 'Template submission failed!')
         }
     })
@@ -86,8 +87,8 @@ export const useSubmitTemplateMutation = () => {
 export const useResubmitTemplateMutation = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (template_id: any) => {
-            return templateApis.resubmitTemplate(template_id)
+        mutationFn: ({ template_id, allowCategoryMismatch = false }: any) => {
+            return templateApis.resubmitTemplate(template_id, allowCategoryMismatch)
         },
         onSuccess: async (data, variables) => {
             await queryClient.invalidateQueries({ queryKey: ['templates'] });
@@ -95,6 +96,7 @@ export const useResubmitTemplateMutation = () => {
             toast.success(data?.message || 'Template resubmitted successfully!');
         },
         onError: (error: any) => {
+            if (error?.response?.data?.error_code === 'TEMPLATE_CATEGORY_MISMATCH_WARNING') return;
             toast.error(error?.response?.data?.message || 'Template submission failed!')
         }
     })

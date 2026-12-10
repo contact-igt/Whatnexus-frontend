@@ -7,15 +7,16 @@ import { GlassCard } from "@/components/ui/glassCard";
 import { cn } from "@/lib/utils";
 import { MessageCircle, CheckCircle2, AlertCircle, PlugZap, ArrowRight, ShieldCheck } from "lucide-react";
 import { useDispatch } from "react-redux";
+import type { MouseEvent, ReactElement } from "react";
 import { setActiveTabData } from "@/redux/slices/auth/authSlice";
 
-export const WhatsAppConnectionPlaceholder = () => {
+export const WhatsAppConnectionPlaceholder = (): ReactElement => {
     const { whatsappApiDetails } = useAuth();
     const router = useRouter();
     const { isDarkMode } = useTheme();
     const dispatch = useDispatch();
 
-    const handleNavigation = (e: React.MouseEvent) => {
+    const handleNavigation = (e: MouseEvent<HTMLButtonElement>) => {
         e.preventDefault();
         e.stopPropagation();
         dispatch(setActiveTabData('/settings/whatsapp-settings'));

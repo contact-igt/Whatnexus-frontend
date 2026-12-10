@@ -10,11 +10,11 @@ export class templateApiData {
     getAllTemplate = async () => {
         return await _axios("get", "/whatsapp/whatsapp-templates")
     }
-    submitTemplate = async (template_id: any) => {
-        return await _axios("post", `/whatsapp/whatsapp-template/${template_id}/submit`)
+    submitTemplate = async (template_id: any, allowCategoryMismatch = false) => {
+        return await _axios("post", `/whatsapp/whatsapp-template/${template_id}/submit`, { allow_category_mismatch: allowCategoryMismatch })
     }
-    resubmitTemplate = async (template_id: any) => {
-        return await _axios("post", `/whatsapp/whatsapp-template/${template_id}/resubmit`)
+    resubmitTemplate = async (template_id: any, allowCategoryMismatch = false) => {
+        return await _axios("post", `/whatsapp/whatsapp-template/${template_id}/resubmit`, { allow_category_mismatch: allowCategoryMismatch })
     }
     syncTemplateById = async (template_id: any) => {
         return await _axios("get", `/whatsapp/whatsapp-template/${template_id}/sync`)

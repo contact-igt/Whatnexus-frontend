@@ -160,18 +160,34 @@ export const TemplateView = () => {
     };
 
     const handleSubmitTemplate = (template_id: string) => {
-        submitTemplateMutate(template_id, {
+        submitTemplateMutate({ template_id }, {
             onSuccess: () => {
                 toast.success('Template submitted successfully');
             },
             onError: (error: any) => {
+                if (error?.response?.data?.error_code === 'TEMPLATE_CATEGORY_MISMATCH_WARNING') {
+                    const warning = error.response.data.category_warning;
+                    const proceed = window.confirm(`${warning?.message || error.response.data.message}\n\n${warning?.reason || ''}\n\nSubmit anyway? Meta makes the final category decision.`);
+                    if (proceed) submitTemplateMutate({ template_id, allowCategoryMismatch: true });
+                    return;
+                }
                 toast.error(error?.response?.data?.message || error?.message || 'Template submission failed!');
             }
         });
     }
 
     const handleResubmitTemplate = (template_id: string) => {
-        reSubmitTemplateMutate(template_id);
+        reSubmitTemplateMutate({ template_id }, {
+            onError: (error: any) => {
+                if (error?.response?.data?.error_code === 'TEMPLATE_CATEGORY_MISMATCH_WARNING') {
+                    const warning = error.response.data.category_warning;
+                    const proceed = window.confirm(`${warning?.message || error.response.data.message}\n\n${warning?.reason || ''}\n\nResubmit anyway? Meta makes the final category decision.`);
+                    if (proceed) reSubmitTemplateMutate({ template_id, allowCategoryMismatch: true });
+                    return;
+                }
+                toast.error(error?.response?.data?.message || error?.message || 'Template resubmission failed!');
+            }
+        });
     }
     const handleSyncTemplate = (template_id: string) => {
         syncTemplateByIdMutate(template_id, {
