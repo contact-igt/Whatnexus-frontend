@@ -30,6 +30,14 @@ const storageSession = typeof window === 'undefined'
 const persistConfig = {
   key: 'root',
   storage,
+  version: 1,
+  blacklist: ['auth'],
+  migrate: async (state: { _persist: { version: number; rehydrated: boolean }; [key: string]: unknown } | undefined) => {
+    if (!state) return state;
+    const persistedState = { ...state };
+    delete persistedState.auth;
+    return persistedState;
+  },
 };
 
 const authPersistConfig = {

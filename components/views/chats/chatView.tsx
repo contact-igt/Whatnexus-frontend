@@ -76,6 +76,7 @@ export const ChatView = () => {
     const [filteredMessage, setFilteredMessage] = useState<any[]>([]);
     const [chatSearchText, setChatSearchText] = useState("");
     const [selectedChat, setSelectedChat] = useState<any>(null);
+    const [isContactDrawerOpen, setIsContactDrawerOpen] = useState(false);
     const {
         data: messagesData,
         isLoading: isMessagesLoading,
@@ -140,6 +141,7 @@ export const ChatView = () => {
 
     const handleSelectChat = (chat: any) => {
         if (arePhonesEqual(selectedChat?.phone, chat.phone)) return;
+        setIsContactDrawerOpen(false);
         navigatingPhoneRef.current = String(chat.phone);
         setSelectedChat({
             phone: chat?.phone,
@@ -156,6 +158,19 @@ export const ChatView = () => {
         setChatSummary(null);
         router.replace(`?phone=${chat.phone}`, { scroll: false });
     };
+
+    useEffect(() => {
+        if (!selectedChat) setIsContactDrawerOpen(false);
+    }, [selectedChat]);
+
+    useEffect(() => {
+        if (!isContactDrawerOpen) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsContactDrawerOpen(false);
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isContactDrawerOpen]);
 
     useEffect(() => {
         if (!selectedChat?.phone) return;
@@ -719,7 +734,7 @@ export const ChatView = () => {
     }
 
     return (
-        <div className={cn("flex h-[calc(100vh-56px)] overflow-hidden", isDarkMode ? "bg-[#0b141a]" : "bg-[#f0f2f5]")}>
+        <div className={cn("relative flex h-[calc(100vh-56px)] min-w-0 overflow-hidden", isDarkMode ? "bg-[#0b141a]" : "bg-[#f0f2f5]")}>
             <ChatSidebar
                 isDarkMode={isDarkMode}
                 chatSearchText={chatSearchText}
@@ -748,6 +763,7 @@ export const ChatView = () => {
                                 selectedChat={selectedChat}
                                 messageSearchText={messageSearchText}
                                 setMessageSearchText={setMessageSearchText}
+                                onOpenContactDetails={() => setIsContactDrawerOpen(true)}
                                 onRefresh={async () => {
                                     await Promise.all([refetchChats(), refetchMessages()]);
                                 }}
@@ -842,8 +858,22 @@ export const ChatView = () => {
                 </GlassCard>
             </div>
 
-            {!isNeuralSummarySidebarOpen && selectedChat && (
+            {selectedChat && (
+                <div
+                    aria-hidden={!isContactDrawerOpen}
+                    inert={!isContactDrawerOpen}
+                    className={cn(
+                        "absolute inset-0 z-30 flex justify-end overflow-hidden transition-[width] duration-[250ms] ease-in-out motion-reduce:transition-none lg:static lg:inset-auto lg:z-auto lg:h-full lg:shrink-0 lg:transition-[width]",
+                        isContactDrawerOpen ? "bg-black/20 lg:bg-transparent lg:w-[360px]" : "lg:w-0 pointer-events-none"
+                    )}
+                >
+                    <div className={cn(
+                        "h-full w-full max-w-full transition-transform duration-[250ms] ease-in-out motion-reduce:transition-none sm:w-[min(400px,85vw)] lg:w-[360px] lg:min-w-[360px]",
+                        isContactDrawerOpen ? "translate-x-0" : "translate-x-full"
+                    )}>
+                {!isNeuralSummarySidebarOpen && (
                 <ChatDetails
+                    key={selectedChat.phone}
                     isDarkMode={isDarkMode}
                     selectedChat={selectedChat}
                     isAdmin={isAdmin}
@@ -859,11 +889,18 @@ export const ChatView = () => {
                     summarizeChat={summarizeChat}
                     isSummarizing={isSummarizing}
                     setIsWeeklySummaryOpen={setIsWeeklySummaryOpen}
-                    openNeuralSummarySidebar={() => setIsNeuralSummarySidebarOpen(true)}
+                    openNeuralSummarySidebar={() => {
+                        setIsContactDrawerOpen(false);
+                        setIsNeuralSummarySidebarOpen(true);
+                    }}
                     toggleSilenceAiMutate={toggleSilenceAiMutate}
                     isTogglingSilence={isTogglingSilence}
                     isNeuralSummaryEnabled={aiSettings.neural_summary}
+                    onClose={() => setIsContactDrawerOpen(false)}
                 />
+                )}
+                    </div>
+                </div>
             )}
 
             <WeeklyChatSummaryModal

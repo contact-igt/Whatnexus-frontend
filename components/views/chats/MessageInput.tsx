@@ -1,6 +1,6 @@
 "use client";
 import React, { useRef, useCallback, useState, useEffect } from 'react';
-import { Smile, Paperclip, Mic, Send, X, FileText, Film, Music, Image as ImageIcon, FileAudio, Trash2, StopCircle } from 'lucide-react';
+import { Sticker, Paperclip, Mic, Send, Clock3, X, FileText, Film, Music, Image as ImageIcon, FileAudio, Trash2 } from 'lucide-react';
 import { cn } from "@/lib/utils";
 
 const MAX_FILES = 10;
@@ -200,10 +200,10 @@ export const MessageInput: React.FC<MessageInputProps> = ({
     }, [message]);
 
     // ── File picker ───────────────────────────────────────────────────────────
-    const openFilePicker = useCallback((optionId: string) => {
+    const openFilePicker = (optionId: string) => {
         inputRefMap[optionId]?.current?.click();
         setAttachMenuOpen(false);
-    }, []);
+    };
 
     const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const selected = Array.from(e.target.files || []);
@@ -229,8 +229,11 @@ export const MessageInput: React.FC<MessageInputProps> = ({
         let stream: MediaStream;
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        } catch (permErr: any) {
-            const msg = permErr?.name === 'NotAllowedError' || permErr?.name === 'PermissionDeniedError'
+        } catch (permErr: unknown) {
+            const errorName = typeof permErr === 'object' && permErr !== null && 'name' in permErr
+                ? permErr.name
+                : undefined;
+            const msg = errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError'
                 ? 'Microphone permission denied. Allow mic access in browser settings.'
                 : 'Could not access microphone. Please connect one and try again.';
             setMicError(msg);
@@ -295,9 +298,19 @@ export const MessageInput: React.FC<MessageInputProps> = ({
     }, [onVoiceSend]);
 
     const canSend = (message.trim().length > 0 || attachments.length > 0) && !isPending;
+    const hasSendableContent = message.trim().length > 0 || attachments.length > 0;
+    const hasMessageText = message.trim().length > 0;
+
+    useEffect(() => {
+        const textarea = textareaRef.current;
+        if (!textarea) return;
+        textarea.style.height = 'auto';
+        const maxHeight = 144;
+        textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+        textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    }, [message]);
 
     // Colors
-    const barBg   = isDarkMode ? 'bg-[#202c33]' : 'bg-[#f0f2f5]';
     const inputBg = isDarkMode ? 'bg-[#2a3942]' : 'bg-white';
     const iconCol = isDarkMode ? 'text-[#8696a0]' : 'text-[#54656f]';
     const hoverBtn= isDarkMode ? 'hover:bg-[#374045]' : 'hover:bg-[#e9edef]';
@@ -305,7 +318,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({
     const phCol   = isDarkMode ? 'placeholder:text-[#8696a0]' : 'placeholder:text-[#8696a0]';
 
     return (
-        <div ref={containerRef} className={cn("shrink-0 relative z-10", barBg)}>
+        <div ref={containerRef} className={cn("shrink-0 relative z-10 px-1.5 sm:px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]", isDarkMode ? "bg-[#202c33]" : "bg-[#f0f2f5]")}>
 
             {/* Hidden file inputs */}
             <input ref={docInputRef}   type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"  onChange={handleFileChange} className="hidden" aria-hidden />
@@ -337,11 +350,11 @@ export const MessageInput: React.FC<MessageInputProps> = ({
             )}
 
             {/* Emoji picker */}
-            {emojiOpen && !isRecording && <EmojiPicker onSelect={handleEmojiSelect} isDarkMode={isDarkMode} />}
+            {emojiOpen && !isRecording && <div className="absolute bottom-full left-16 sm:left-20 mb-2"><EmojiPicker onSelect={handleEmojiSelect} isDarkMode={isDarkMode} /></div>}
 
             {/* Attachment menu */}
             {attachMenuOpen && !isRecording && (
-                <div className={cn("absolute bottom-full left-12 mb-2 rounded-xl shadow-2xl overflow-hidden z-50 min-w-[180px]",
+                <div className={cn("absolute bottom-full left-3 sm:left-4 mb-2 rounded-xl shadow-2xl overflow-hidden z-50 min-w-[180px]",
                     isDarkMode ? "bg-[#233138] border border-white/5" : "bg-white border border-black/5"
                 )}>
                     {ATTACH_OPTIONS.map((opt) => (
@@ -400,20 +413,30 @@ export const MessageInput: React.FC<MessageInputProps> = ({
                 </div>
             ) : (
             /* ── NORMAL INPUT ROW ──────────────────────────────────── */
-                <div className="px-2 py-2 flex items-end gap-1.5">
+                <div className={cn("min-h-[64px] rounded-[32px] border pl-3 sm:pl-5 pr-2 sm:pr-3 flex items-end gap-1 sm:gap-3 lg:gap-4 shadow-sm", inputBg,
+                    isDarkMode ? "border-white/[0.06]" : "border-black/[0.06]")}>
 
-                    {/* Emoji button */}
+                    {/* Attachment button */}
                     <button
-                        onClick={() => { setEmojiOpen(v => !v); setAttachMenuOpen(false); }}
-                        className={cn("p-2.5 rounded-full transition-colors shrink-0 mb-[1px]", iconCol, hoverBtn, emojiOpen && (isDarkMode ? "bg-[#374045]" : "bg-[#e9edef]"))}
-                        aria-label="Emoji"
+                        ref={attachBtnRef}
+                        onClick={() => { setAttachMenuOpen(v => !v); setEmojiOpen(false); }}
+                        className={cn("w-10 h-10 rounded-full flex items-center justify-center transition-colors shrink-0 mb-[11px]", iconCol, hoverBtn, attachMenuOpen && (isDarkMode ? "bg-[#374045]" : "bg-[#e9edef]"))}
+                        aria-label="Attach"
                     >
-                        <Smile size={24} />
+                        <Paperclip size={23} />
                     </button>
 
-                    {/* Input pill */}
-                    <div className={cn("flex-1 flex items-end rounded-[10px] overflow-hidden min-w-0", inputBg)}>
-                        <textarea
+                    {/* Emoji and sticker picker */}
+                    <button
+                        onClick={() => { setEmojiOpen(v => !v); setAttachMenuOpen(false); }}
+                        className={cn("w-10 h-10 rounded-full flex items-center justify-center transition-colors shrink-0 mb-[11px]", iconCol, hoverBtn, emojiOpen && (isDarkMode ? "bg-[#374045]" : "bg-[#e9edef]"))}
+                        aria-label="Emoji and stickers"
+                        title="Emoji and stickers"
+                    >
+                        <Sticker size={23} />
+                    </button>
+
+                    <textarea
                             ref={textareaRef}
                             rows={1}
                             value={message}
@@ -425,33 +448,31 @@ export const MessageInput: React.FC<MessageInputProps> = ({
                                 }
                             }}
                             placeholder={attachments.length > 0 ? "Add a caption…" : "Type a message"}
-                            className={cn("flex-1 bg-transparent py-[11px] pl-4 pr-2 text-[15px] focus:outline-none resize-none no-scrollbar leading-[1.4]", textCol, phCol)}
-                            style={{ minHeight: '44px', maxHeight: '148px' }}
+                            className={cn("flex-1 min-w-0 self-center bg-transparent px-2 py-3 text-[15px] focus:outline-none resize-none no-scrollbar leading-[1.4]", textCol, phCol)}
+                            style={{ minHeight: '44px', maxHeight: '144px' }}
                         />
-                        <button
-                            ref={attachBtnRef}
-                            onClick={() => { setAttachMenuOpen(v => !v); setEmojiOpen(false); }}
-                            className={cn("p-2.5 mb-[1px] shrink-0 rounded-full transition-colors", iconCol, hoverBtn, attachMenuOpen && (isDarkMode ? "bg-[#374045]" : "bg-[#e9edef]"))}
-                            aria-label="Attach"
-                        >
-                            <Paperclip size={22} />
-                        </button>
-                    </div>
 
-                    {/* Send / Mic */}
-                    <button
-                        onClick={canSend ? handleSendMessage : startRecording}
-                        disabled={isPending}
-                        className="w-11 h-11 rounded-full bg-[#00a884] hover:bg-[#06cf9c] active:scale-95 transition-all flex items-center justify-center shrink-0 mb-[1px] disabled:opacity-60"
-                        aria-label={canSend ? "Send" : "Record voice message"}
-                    >
-                        {isPending
-                            ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                            : canSend
-                            ? <Send size={20} className="text-white translate-x-[1px] -translate-y-[1px]" />
-                            : <Mic size={20} className="text-white" />
-                        }
-                    </button>
+                    {hasMessageText && (
+                        <button type="button" disabled title="Scheduling chat messages is not available yet" aria-label="Schedule message unavailable"
+                            className={cn("w-9 h-10 rounded-full flex items-center justify-center shrink-0 cursor-not-allowed opacity-70 mb-[11px]", iconCol)}>
+                            <Clock3 size={22} />
+                        </button>
+                    )}
+
+                    {hasSendableContent ? (
+                        <button onClick={handleSendMessage} disabled={isPending}
+                            className="w-10 h-10 rounded-full bg-[#00a884] hover:bg-[#06cf9c] active:scale-95 transition-all flex items-center justify-center shrink-0 mb-[11px] disabled:opacity-60"
+                            aria-label="Send">
+                            {isPending ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                : <Send size={20} className="text-white translate-x-[1px] -translate-y-[1px]" />}
+                        </button>
+                    ) : (
+                        <button onClick={startRecording} disabled={isPending}
+                            className={cn("w-10 h-10 rounded-full flex items-center justify-center shrink-0 mb-[11px] transition-colors disabled:opacity-60", iconCol, hoverBtn)}
+                            aria-label="Record voice message" title="Record voice message">
+                            <Mic size={22} />
+                        </button>
+                    )}
                 </div>
             )}
         </div>

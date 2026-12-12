@@ -22,6 +22,8 @@ interface AuthState {
   activeStatus: any;
   currentStatusDataState: any;
   accountErrorMessage: string | null;
+  sessionInitialized: boolean;
+  sessionVersion: number;
 }
 
 const initialState: AuthState = {
@@ -34,6 +36,8 @@ const initialState: AuthState = {
   activeStatus: 'pending',
   currentStatusDataState: null,
   accountErrorMessage: null,
+  sessionInitialized: false,
+  sessionVersion: 0,
 };
 
 const authSlice = createSlice({
@@ -42,11 +46,16 @@ const authSlice = createSlice({
   reducers: {
     setAuthData: (
       state,
-      action: PayloadAction<{ token: string; refreshToken: string; user: User | null }>
+      action: PayloadAction<{ token: string; refreshToken: string; user: User | null; preserveSession?: boolean }>
     ) => {
+      if (!action.payload.preserveSession) state.sessionVersion += 1;
       state.token = action.payload.token;
       state.refreshToken = action.payload.refreshToken;
       state.user = action.payload.user;
+      state.sessionInitialized = true;
+    },
+    setSessionInitialized: (state, action: PayloadAction<boolean>) => {
+      state.sessionInitialized = action.payload;
     },
     setActiveTabData: (state, action: PayloadAction<string>) => {
       state.activeTabData = action.payload;
@@ -81,6 +90,7 @@ const authSlice = createSlice({
       }
     },
     clearAuthData: (state) => {
+      state.sessionVersion += 1;
       state.token = null;
       state.refreshToken = null;
       state.user = null;
@@ -90,6 +100,7 @@ const authSlice = createSlice({
       state.activeStatus = 'pending';
       state.currentStatusDataState = null;
       state.accountErrorMessage = null;
+      state.sessionInitialized = true;
     },
     setAccountError: (state, action: PayloadAction<string>) => {
       state.accountErrorMessage = action.payload;
@@ -100,5 +111,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { setAuthData, clearAuthData, setWhatsAppApiDetails, setActiveTabData, setActivationToken, setCurrentStatusData, setActiveStatus, resetActiveStatus, updateUserData, updateWebhookStatus, updateUserPreferences, setAccountError, clearAccountError } = authSlice.actions;
+export const { setAuthData, setSessionInitialized, clearAuthData, setWhatsAppApiDetails, setActiveTabData, setActivationToken, setCurrentStatusData, setActiveStatus, resetActiveStatus, updateUserData, updateWebhookStatus, updateUserPreferences, setAccountError, clearAccountError } = authSlice.actions;
 export default authSlice.reducer;

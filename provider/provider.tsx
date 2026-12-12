@@ -8,6 +8,7 @@ import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
 import { store, persistor } from "@/redux/store";
 import { queryClient } from "@/lib/queryClient";
+import { AuthSessionGate } from "@/components/auth/AuthSessionGate";
 
 export default function Providers({ children }: { children: React.ReactNode }) {
 
@@ -39,7 +40,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
                 },
               }}
             />
-            {children}
+            <AuthSessionGate>{children}</AuthSessionGate>
           </QueryClientProvider>
         </ThemeProvider>
       </PersistGate>

@@ -1,20 +1,24 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse } from "axios";
-import { jwtDecode } from "jwt-decode";
-import { store } from "../redux/store";
+import { persistor, store } from "../redux/store";
 import type { RootState } from "../redux/store";
 import {
   clearAuthData,
-  setAccountError,
+  setSessionInitialized,
   setAuthData,
 } from "@/redux/slices/auth/authSlice";
+import { resetFeatureAccessState } from "@/redux/slices/featureAccess/featureAccessSlice";
 import { queryClient } from "@/lib/queryClient";
-import { disconnectSocket } from "@/utils/socket";
-
-interface JwtPayload {
-  exp: number;
-  [key: string]: any;
-}
+import { connectSocketWithToken, disconnectSocket, socket } from "@/utils/socket";
+import { toast } from "@/lib/toast";
+import {
+  createSingleFlight,
+  getLoginPath,
+  getTokenExpiryMs,
+  isAuthEndpoint,
+  isDefinitiveRefreshFailure,
+  tokenNeedsRefresh,
+} from "@/lib/authSessionUtils";
 
 export type AxiosErrorCategory =
   | "NETWORK_ERROR"
@@ -112,21 +116,6 @@ const getApiBaseUrl = (): string => {
   return normalized;
 };
 
-const isAuthEndpoint = (url?: string) => {
-  if (!url) return false;
-  return (
-    url.includes("/management/login") ||
-    url.includes("/tenant/login") ||
-    url.includes("/management/refresh-token") ||
-    url.includes("/management/forgot-Password") ||
-    url.includes("/management/verify-otp") ||
-    url.includes("/management/reset-password") ||
-    url.includes("/tenant/forgot-password") ||
-    url.includes("/tenant/verify-otp") ||
-    url.includes("/tenant/reset-password")
-  );
-};
-
 // Plain axios without our interceptors (used for refresh token calls)
 const plainAxios = axios.create({
   timeout: DEFAULT_TIMEOUT,
@@ -139,18 +128,61 @@ const axiosInstance: AxiosInstance = axios.create({
   transitional: { clarifyTimeoutError: true },
 });
 
-let isRefreshing = false;
-let refreshPromise: Promise<string | null> | null = null;
-let refreshSubscribers: Array<(token: string | null) => void> = [];
+const refreshSingleFlight = createSingleFlight();
+let lastTerminatedSessionVersion: number | null = null;
 
-const subscribeTokenRefresh = (cb: (token: string | null) => void) => {
-  refreshSubscribers.push(cb);
+type SessionEndReason = "expired" | "invalidated" | "manual";
+
+const getSessionIdentity = (auth: RootState["auth"]) =>
+  auth.user?.user_type === "management"
+    ? `management:${auth.user.management_id || auth.user.unique_id || auth.user.id || ""}`
+    : auth.user?.user_type === "tenant"
+      ? `tenant:${auth.user.tenant_user_id || auth.user.unique_id || auth.user.id || ""}:${auth.user.tenant_id || ""}`
+      : "unknown";
+
+export const terminateAuthSession = (reason: SessionEndReason = "manual") => {
+  const auth = store.getState().auth;
+  const accessToken = auth.token;
+  if (!accessToken && !auth.refreshToken && !auth.user) return;
+  if (lastTerminatedSessionVersion === auth.sessionVersion) return;
+  lastTerminatedSessionVersion = auth.sessionVersion;
+
+  void queryClient.cancelQueries();
+  queryClient.clear();
+  disconnectSocket();
+  delete axiosInstance.defaults.headers.common.Authorization;
+  store.dispatch(clearAuthData());
+  store.dispatch(resetFeatureAccessState());
+
+  if (reason === "expired") {
+    toast.error("Your session has expired. Please log in again.", { id: "auth-session-expired" });
+  } else if (reason === "invalidated") {
+    toast.error("Your account is no longer active. Contact your administrator.", { id: "auth-session-invalidated" });
+  }
+
+  if (typeof window !== "undefined") {
+    const loginPath = getLoginPath(auth.user?.user_type, window.location.pathname);
+    void persistor.flush().catch(() => undefined).finally(() => window.location.replace(loginPath));
+  }
 };
 
-const onRefreshed = (token: string | null) => {
-  refreshSubscribers.forEach((cb) => cb(token));
-  refreshSubscribers = [];
+export const markAuthSessionRecoveryPending = () => {
+  void queryClient.cancelQueries();
+  store.dispatch(setSessionInitialized(false));
 };
+
+class SessionRecoveryError extends Error {
+  definitive: boolean;
+  sessionChanged: boolean;
+  reason: SessionEndReason;
+  constructor(message: string, definitive = false, sessionChanged = false, reason: SessionEndReason = "expired") {
+    super(message);
+    this.name = "SessionRecoveryError";
+    this.definitive = definitive;
+    this.sessionChanged = sessionChanged;
+    this.reason = reason;
+  }
+}
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
@@ -232,33 +264,17 @@ axiosInstance.interceptors.request.use(
       const state: RootState = store.getState();
       const activeTab = state?.auth?.activeTabData;
       let token = state?.auth?.token;
+      const requestedSessionVersion = (config as any).__authSessionVersion;
+      if (requestedSessionVersion != null && requestedSessionVersion !== state.auth.sessionVersion) {
+        throw new SessionRecoveryError("Authentication changed before request dispatch", false, true);
+      }
+      (config as any).__authSessionVersion = state.auth.sessionVersion;
 
-      // If token exists, try decode and proactively refresh if expired
-      if (token) {
-        try {
-          const decoded = jwtDecode<JwtPayload>(token);
-          const currentTime = Math.floor(Date.now() / 1000);
-          if (decoded?.exp && decoded.exp < currentTime) {
-            const refreshToken = state?.auth?.refreshToken;
-            if (refreshToken) {
-              // perform refresh synchronously so the request proceeds with fresh token
-              if (!isRefreshing) {
-                isRefreshing = true;
-                refreshPromise = performTokenRefresh(refreshToken).catch(() => null);
-              }
-              const newToken = await refreshPromise;
-              if (newToken) token = newToken;
-            } else {
-              queryClient.clear();
-              disconnectSocket();
-              store.dispatch(clearAuthData());
-              throw new Error("Token expired");
-            }
-          }
-        } catch (e) {
-          // Bad token format -> clear and continue (will be handled by response)
-          console.debug("JWT decode failed in request interceptor", e);
-        }
+      if (token && !isAuthEndpoint(config.url)) {
+        token = await ensureFreshAccessToken();
+      }
+      if ((config as any).__authSessionVersion !== store.getState().auth.sessionVersion) {
+        throw new SessionRecoveryError("Authentication changed before request dispatch", false, true);
       }
 
       if (!config.headers) config.headers = {} as any;
@@ -266,6 +282,8 @@ axiosInstance.interceptors.request.use(
       // Skip auth header when explicitly requested
       if (!config.headers["x-skip-auth"] && token) {
         config.headers.Authorization = `Bearer ${token}`;
+      } else if (!token) {
+        delete config.headers.Authorization;
       }
 
       // Attach meta token for chat flows when applicable
@@ -290,7 +308,7 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
-// Response interceptor handles logging and 401 refresh flow
+// Response interceptor coordinates auth recovery for protected requests.
 axiosInstance.interceptors.response.use(
   (res) => {
     if (process.env.NODE_ENV !== "production") {
@@ -306,62 +324,44 @@ axiosInstance.interceptors.response.use(
 
     const status = error.response?.status;
 
-    // 401 handling
+    const responseCode = (error.response?.data as { code?: string } | undefined)?.code;
+    const requestSessionVersion = (originalRequest as any)?.__authSessionVersion;
+    if (requestSessionVersion != null && requestSessionVersion !== store.getState().auth.sessionVersion) {
+      return Promise.reject(error);
+    }
+    if (status === 403 && ["ACCOUNT_INACTIVE", "TENANT_INACTIVE"].includes(responseCode || "")) {
+      terminateAuthSession("invalidated");
+      return Promise.reject(error);
+    }
+    if (status === 401 && responseCode === "ACCOUNT_DELETED") {
+      terminateAuthSession("invalidated");
+      return Promise.reject(error);
+    }
+
+    const authFailureCodes = ["ACCESS_TOKEN_EXPIRED", "ACCESS_TOKEN_INVALID", "AUTH_TOKEN_MISSING"];
+    const currentToken = store.getState().auth.token;
+    const tokenIsExpired = currentToken ? tokenNeedsRefresh(currentToken) : false;
+    const isRecoverableAuthFailure = authFailureCodes.includes(responseCode || "") || tokenIsExpired;
+
     if (
-      status === 401 &&
-      originalRequest &&
-      !originalRequest._retry &&
-      !isAuthEndpoint(originalRequest?.url)
+      status === 401 && isRecoverableAuthFailure && originalRequest &&
+      !originalRequest._retry && !isAuthEndpoint(originalRequest.url)
     ) {
       originalRequest._retry = true;
-      const state: RootState = store.getState();
-      const refreshToken = state?.auth?.refreshToken;
-
-      if (!refreshToken) {
-        queryClient.clear();
-        disconnectSocket();
-        store.dispatch(clearAuthData());
-        return Promise.reject(error);
-      }
-
-      // If refresh is already in progress, queue the request
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          subscribeTokenRefresh((token) => {
-            if (token) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-              resolve(axiosInstance(originalRequest));
-            } else {
-              reject(error);
-            }
-          });
-        });
-      }
-
-      // Start refresh
-      isRefreshing = true;
-      refreshPromise = performTokenRefresh(refreshToken)
-        .then((newToken) => {
-          isRefreshing = false;
-          onRefreshed(newToken);
-          return newToken;
-        })
-        .catch((refreshErr) => {
-          isRefreshing = false;
-          onRefreshed(null);
-          queryClient.clear();
-          disconnectSocket();
-          store.dispatch(clearAuthData());
-          throw refreshErr;
-        });
-
       try {
-        const newToken = await refreshPromise;
-        if (!newToken) return Promise.reject(error);
+        const newToken = await refreshAuthSession();
+        originalRequest.headers = originalRequest.headers || {};
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return axiosInstance(originalRequest);
-      } catch (err) {
-        return Promise.reject(err);
+      } catch (refreshError) {
+        if (refreshError instanceof SessionRecoveryError && refreshError.sessionChanged) {
+          return Promise.reject(error);
+        } else if (refreshError instanceof SessionRecoveryError && refreshError.definitive) {
+          terminateAuthSession(refreshError.reason);
+        } else {
+          markAuthSessionRecoveryPending();
+        }
+        return Promise.reject(refreshError || error);
       }
     }
 
@@ -369,26 +369,122 @@ axiosInstance.interceptors.response.use(
   },
 );
 
-// Perform refresh token call (raw axios, bypassing axiosInstance interceptors)
-async function performTokenRefresh(refreshToken: string): Promise<string | null> {
-  try {
-    const refreshUrl = `${getApiBaseUrl()}/management/refresh-token`;
-    const resp = await plainAxios.post(refreshUrl, { refreshToken });
-    const accessToken = resp?.data?.accessToken || resp?.data?.token || null;
-    const newRefreshToken = resp?.data?.refreshToken || null;
-    if (!accessToken) throw new Error("Refresh failed: no access token returned");
-
-    // Keep current user info in store
-    const currentUser = store.getState().auth.user;
-    store.dispatch(
-      setAuthData({ token: accessToken, refreshToken: newRefreshToken, user: currentUser as any }),
-    );
-    return accessToken;
-  } catch (err) {
-    console.error("Token refresh failed:", err);
-    return null;
+// The existing backend refresh route is mounted at /management/refresh-token
+// and validates signed tokens for both tenant and management users.
+const performTokenRefresh = async (refreshToken: string): Promise<string> => {
+  const startingAuth = store.getState().auth;
+  if (startingAuth.refreshToken !== refreshToken) {
+    throw new SessionRecoveryError("Authentication changed before refresh started", false, true);
   }
-}
+  const startingIdentity = getSessionIdentity(startingAuth);
+  const startingSessionVersion = startingAuth.sessionVersion;
+  const wasSocketConnected = socket.connected || socket.active;
+  let response;
+  try {
+    response = await plainAxios.post(`${getApiBaseUrl()}/management/refresh-token`, { refreshToken });
+  } catch (error) {
+    if (isDefinitiveRefreshFailure(error)) {
+      const code = (error as AxiosError<{ code?: string }>)?.response?.data?.code;
+      const invalidated = ["ACCOUNT_DELETED", "ACCOUNT_INACTIVE", "TENANT_INACTIVE"].includes(code || "");
+      throw new SessionRecoveryError(
+        invalidated ? "Account is no longer active" : "Refresh credentials are no longer valid",
+        true,
+        false,
+        invalidated ? "invalidated" : "expired",
+      );
+    }
+    throw error;
+  }
+
+  const accessToken = response?.data?.accessToken || response?.data?.token;
+  const rotatedRefreshToken = response?.data?.refreshToken || refreshToken;
+  const expiry = getTokenExpiryMs(accessToken);
+  if (!accessToken || !expiry || expiry <= Date.now()) {
+    throw new SessionRecoveryError("Refresh response did not contain a valid access token", true);
+  }
+
+  const currentAuth = store.getState().auth;
+  if (
+    currentAuth.refreshToken !== refreshToken ||
+    getSessionIdentity(currentAuth) !== startingIdentity ||
+    currentAuth.sessionVersion !== startingSessionVersion
+  ) {
+    throw new SessionRecoveryError("Authentication changed while refresh was in progress", false, true);
+  }
+
+  store.dispatch(setAuthData({
+    token: accessToken,
+    refreshToken: rotatedRefreshToken,
+    user: currentAuth.user
+      ? {
+          ...currentAuth.user,
+          user_type: response?.data?.user_type || currentAuth.user.user_type,
+          tenant_id: response?.data?.tenant_id ?? currentAuth.user.tenant_id,
+          role: response?.data?.role || currentAuth.user.role,
+        }
+      : currentAuth.user,
+    preserveSession: true,
+  }));
+  lastTerminatedSessionVersion = null;
+
+  // Existing socket consumers reconnect from the Redux token change and restore
+  // their authorized tenant/management subscriptions. Force the old identity off now.
+  if (wasSocketConnected) connectSocketWithToken(accessToken);
+  return accessToken;
+};
+
+export const refreshAuthSession = async (): Promise<string> => {
+  const refreshToken = store.getState().auth.refreshToken;
+  if (!refreshToken) throw new SessionRecoveryError("No refresh token is available", true);
+  return refreshSingleFlight(() => performTokenRefresh(refreshToken));
+};
+
+export const initializeAuthSession = async (forceRefresh = false): Promise<"ready" | "deferred" | "ended"> => {
+  const auth = store.getState().auth;
+  if (!auth.token && !auth.refreshToken) {
+    if (auth.user || auth.whatsappApiDetails) {
+      terminateAuthSession("expired");
+      return "ended";
+    }
+    return "ready";
+  }
+  if (!forceRefresh && auth.token && !tokenNeedsRefresh(auth.token)) return "ready";
+
+  try {
+    await refreshAuthSession();
+    return "ready";
+  } catch (error) {
+    const currentAuth = store.getState().auth;
+    if (error instanceof SessionRecoveryError && error.sessionChanged) {
+      return currentAuth.token ? "ready" : "ended";
+    }
+    if (error instanceof SessionRecoveryError && error.definitive) {
+      terminateAuthSession(error.reason);
+      return "ended";
+    }
+    return "deferred";
+  }
+};
+
+export const ensureFreshAccessToken = async (): Promise<string> => {
+  const token = store.getState().auth.token;
+  if (!token) return "";
+  if (!tokenNeedsRefresh(token)) return token;
+
+  try {
+    return await refreshAuthSession();
+  } catch (error) {
+    if (error instanceof SessionRecoveryError && error.sessionChanged) {
+      return store.getState().auth.token || "";
+    }
+    if (error instanceof SessionRecoveryError && error.definitive) {
+      terminateAuthSession(error.reason);
+    } else {
+      markAuthSessionRecoveryPending();
+    }
+    throw error;
+  }
+};
 
 // Generic request wrapper with retry + exponential backoff
 async function requestWithRetry<T = any>(
@@ -488,6 +584,7 @@ export const _axios = async (
     timeout: requestConfig.timeout || DEFAULT_TIMEOUT,
     ...requestConfig,
   };
+  (axiosConfig as any).__authSessionVersion = state.auth.sessionVersion;
 
   try {
     const res = await requestWithRetry(axiosConfig);
@@ -503,24 +600,6 @@ export const _axios = async (
     // Normalize billing guard errors: backend sends `reason` but frontend expects `message`
     if (err?.response?.data?.blocked && err?.response?.data?.reason && !err?.response?.data?.message) {
       err.response.data.message = err.response.data.reason;
-    }
-
-    // If token was rejected and refresh didnt work, clear auth state
-    // Skip this for public auth endpoints (login/otp/forgot flows).
-    if (err?.response?.status === 401 && !isAuthEndpoint(endpoint)) {
-      queryClient.clear();
-      disconnectSocket();
-      store.dispatch(clearAuthData());
-    }
-
-    // Detect account-level errors (deactivated / suspended / blocked) and store globally.
-    // Skip feature-level guards like: Feature "appointments" is disabled for this tenant.
-    const errMsg: string = err?.response?.data?.message || err?.message || "";
-    const isFeatureDisabledGuard = /^Feature\s+"[^"]+"\s+is\s+disabled\s+for\s+this\s+tenant$/i.test(
-      errMsg.trim(),
-    );
-    if (!isFeatureDisabledGuard && /deactivat|suspend|block|contact your admin/i.test(errMsg)) {
-      store.dispatch(setAccountError(errMsg));
     }
 
     const status = err?.response?.status;

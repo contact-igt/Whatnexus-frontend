@@ -12,9 +12,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/redux/selectors/auth/authSelector";
 import Link from "next/link";
 import { useTenantUserLoginMutation } from "@/hooks/useTenantUserQuery";
-import { useDispatch } from "react-redux";
-import { clearAuthData } from "@/redux/slices/auth/authSlice";
-import { disconnectSocket } from "@/utils/socket";
+import { terminateAuthSession } from "@/helper/axios";
 
 const loginSchema = z.object({
     email: z
@@ -40,8 +38,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
     const router = useRouter();
-    const dispatch = useDispatch();
-    const { token, user } = useAuth();
+    const { token, user, sessionInitialized } = useAuth();
     const pathname = usePathname();
     const { mutate: loginMutate, isPending: isManagementLoading } = useManagementLoginMutation();
     const { mutate: tenantLoginMutate, isPending: isTenantLoading } = useTenantUserLoginMutation();
@@ -86,6 +83,7 @@ export default function LoginPage() {
         }
     };
     useEffect(() => {
+        if (!sessionInitialized) return;
         if (token && user) {
             // Check if user type matches the login page type
             const isUserManagement = user.user_type === 'management';
@@ -98,11 +96,10 @@ export default function LoginPage() {
                 router.replace("/dashboard");
             } else {
                 // User type doesn't match login page - clear auth and stay on login
-                disconnectSocket();
-                dispatch(clearAuthData());
+                terminateAuthSession("manual");
             }
         }
-    }, [token, user, isManagementLoginPage, router, dispatch]);
+    }, [sessionInitialized, token, user, isManagementLoginPage, router]);
 
     return (
         <div className={cn(

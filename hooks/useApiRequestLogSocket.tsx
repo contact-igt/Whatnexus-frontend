@@ -6,8 +6,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/redux/selectors/auth/authSelector";
 import { ApiRequestLog } from "@/services/apiRequestLogs";
 import {
-  clearSocketAuthToken,
   connectSocketWithToken,
+  disconnectSocket,
   socket,
 } from "@/utils/socket";
 
@@ -76,7 +76,7 @@ export const useApiRequestLogSocket = () => {
 
   useEffect(() => {
     if (!canUseLiveLogs || !token) {
-      clearSocketAuthToken();
+      disconnectSocket();
       return;
     }
 

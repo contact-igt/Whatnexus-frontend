@@ -168,6 +168,16 @@ export const joinTenantSocketRoom = (tenantId, options = {}) => {
 };
 
 export const connectTenantSocketWithToken = (token, tenantId) => {
+  const requestedTenantId = normalizeTenantRoomId(tenantId);
+  if (
+    socket.connected &&
+    socket.__joinedTenantRoomId &&
+    requestedTenantId &&
+    socket.__joinedTenantRoomId !== requestedTenantId
+  ) {
+    disconnectSocket();
+  }
+
   connectSocketWithToken(token);
 
   if (socket.connected) {
