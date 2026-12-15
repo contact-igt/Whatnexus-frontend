@@ -280,6 +280,14 @@ export const tenantSidebarConfig: SidebarGroup[] = [
                 roles: ['tenant_admin', 'staff']
             },
             {
+                label: "Business Workflows",
+                route: "/settings/business-workflows",
+                icon: Workflow,
+                featureKey: "whatsapp_settings",
+                requiresWhatsApp: false,
+                roles: ['tenant_admin']
+            },
+            {
                 label: "WhatsApp Playground",
                 route: "/settings/whatsapp-playground",
                 icon: FlaskConical,
