@@ -17,6 +17,7 @@ export interface PlaygroundInboundPayload {
     source: "text" | "quick_reply" | "button_reply" | "list_reply";
     playgroundSessionId?: string;
     conversationHistory?: PlaygroundMessage[];
+    workflowState?: any;
 }
 
 export interface KnowledgeSource {

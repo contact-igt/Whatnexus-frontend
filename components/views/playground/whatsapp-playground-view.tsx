@@ -84,6 +84,7 @@ export const WhatsAppPlaygroundView = () => {
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const playgroundSessionIdRef = useRef(`pg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    const workflowStateRef = useRef<any>(null);
 
     const chatMutation = usePlaygroundChatMutation();
     const inboundMutation = usePlaygroundInboundMutation();
@@ -151,7 +152,9 @@ export const WhatsAppPlaygroundView = () => {
             source,
             playgroundSessionId: playgroundSessionIdRef.current,
             conversationHistory: buildConversationHistory(),
+            workflowState: workflowStateRef.current,
         });
+        workflowStateRef.current = result?.data?.debug?.workflowState || null;
         appendRuntimeResponses(result);
     };
 
@@ -306,6 +309,7 @@ export const WhatsAppPlaygroundView = () => {
         (sum, m) => sum + (m.tokenUsage?.completion_tokens || 0),
         0
     );
+    const workflowDebug = [...messages].reverse().find((m) => m.debug?.workflow)?.debug?.workflow;
 
     return (
         <div className="h-full flex flex-col overflow-hidden p-4 sm:p-6">
@@ -350,6 +354,7 @@ export const WhatsAppPlaygroundView = () => {
                             setMessages([]);
                             setSelectedMessageId(null);
                             playgroundSessionIdRef.current = `pg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                            workflowStateRef.current = null;
                         }}
                         className={cn(
                             "px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition-all",
@@ -382,6 +387,19 @@ export const WhatsAppPlaygroundView = () => {
                     )}
                 </div>
             </div>
+
+            {workflowDebug && <div className={cn("mb-3 rounded-xl border p-3 text-xs", isDarkMode ? "border-white/10 bg-white/5 text-white/80" : "border-slate-200 bg-slate-50 text-slate-700")}>
+                <strong>Workflow simulation</strong>
+                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                    <span>Industry: {workflowDebug.industry || "—"}</span>
+                    <span>Workflow: {workflowDebug.workflow || "—"}</span>
+                    <span>Step: {workflowDebug.current_field || workflowDebug.status || "—"}</span>
+                    <span>Missing: {(workflowDebug.missing_required || []).join(", ") || "none"}</span>
+                    <span>Validation: {workflowDebug.validation ? "needs correction" : "valid"}</span>
+                    <span>Completion: {(workflowDebug.simulated_completion || workflowDebug.actions || []).map((a: any) => a.action).join(", ") || "not reached"} (simulated)</span>
+                </div>
+                {workflowDebug.collected && <p className="mt-1">Collected: {JSON.stringify(workflowDebug.collected)}</p>}
+            </div>}
 
             {/* Main Content */}
             <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">

@@ -452,8 +452,35 @@ export const OrganizationModal = ({
             (field === 'industry_type' && sanitizedValue !== 'healthcare') ||
             (field === 'industry_id' && !isHealthcareIndustryId(String(sanitizedValue || '')));
 
+        // BI-02: "Industry Type" and "Dynamic Industry" are two views of ONE setting. Keep them coherent so the form
+        // can never submit an incompatible pair (e.g. Education + the Healthcare industry record).
+        const SEEDED_INDUSTRIES = ['general', 'healthcare', 'education'];
+        const categoryOfIndustryId = (industryId: string): string | null => {
+            if (!industryId) return null;
+            if (SEEDED_INDUSTRIES.includes(industryId)) return industryId;
+            const record = (industries as Array<Record<string, any>>).find((item) => item?.industry_id === industryId);
+            let metadata = record?.metadata;
+            if (typeof metadata === 'string') {
+                try { metadata = JSON.parse(metadata); } catch { metadata = null; }
+            }
+            const base = metadata?.base_industry_type;
+            return SEEDED_INDUSTRIES.includes(base) ? base : null;
+        };
+        const coupledPatch: Partial<typeof formData> = {};
+        if (field === 'industry_type') {
+            const currentCategory = categoryOfIndustryId(String(formData.industry_id || ''));
+            if (currentCategory && currentCategory !== sanitizedValue) {
+                const seeded = (industries as Array<Record<string, any>>).find((item) => item?.industry_id === sanitizedValue);
+                coupledPatch.industry_id = seeded ? String(sanitizedValue) : '';
+            }
+        } else if (field === 'industry_id') {
+            const category = categoryOfIndustryId(String(sanitizedValue || ''));
+            if (category) coupledPatch.industry_type = category as IndustryType;
+        }
+
         setFormData(prev => ({
             ...prev,
+            ...coupledPatch,
             [field]: sanitizedValue,
             ...(
                 shouldResetAppointmentBookingType

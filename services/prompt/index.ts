@@ -30,6 +30,9 @@ export class promptApiData {
     deletePromptPermanentById = async (id: string) => {
         return await _axios("delete", `/whatsapp/prompt/${id}/permanent`);
     }
+    acknowledgePromptReview = async () => {
+        return await _axios("post", "/whatsapp/prompt-review/acknowledge");
+    }
     restorePromptById = async (id: string) => {
         return await _axios("post", `/whatsapp/prompt/${id}/restore`);
     }
