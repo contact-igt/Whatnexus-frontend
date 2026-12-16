@@ -1,6 +1,6 @@
 "use client";
 import React, { useRef, useCallback, useState, useEffect } from 'react';
-import { Sticker, Paperclip, Mic, Send, Clock3, X, FileText, Film, Music, Image as ImageIcon, FileAudio, Trash2 } from 'lucide-react';
+import { Sticker, Paperclip, Mic, Send, Clock3, X, FileText, Film, Music, Image as ImageIcon, FileAudio, Trash2, MapPin } from 'lucide-react';
 import { cn } from "@/lib/utils";
 
 const MAX_FILES = 10;
@@ -21,6 +21,7 @@ const ATTACH_OPTIONS = [
     { id: 'document', label: 'Document',          icon: FileText,  color: 'bg-[#5157ae]', accept: '.pdf,.doc,.docx,.xls,.xlsx,.txt' },
     { id: 'photos',   label: 'Photos & Videos',   icon: ImageIcon, color: 'bg-[#bf59cf]', accept: 'image/*,video/mp4,video/webm' },
     { id: 'audio',    label: 'Audio',              icon: FileAudio, color: 'bg-[#d3396d]', accept: '.mp3,.wav,.ogg,.m4a,.aac,audio/*' },
+    { id: 'location', label: 'Location',           icon: MapPin,    color: 'bg-[#00a884]', accept: '' },
 ] as const;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -127,6 +128,7 @@ export interface MessageInputProps {
     attachments?: File[];
     onAttachmentsChange?: (files: File[]) => void;
     onVoiceSend?: (file: File) => void;
+    onLocationClick?: () => void;
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
@@ -139,6 +141,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({
     attachments = [],
     onAttachmentsChange,
     onVoiceSend,
+    onLocationClick,
 }) => {
     const [emojiOpen,      setEmojiOpen]      = useState(false);
     const [attachMenuOpen, setAttachMenuOpen]  = useState(false);
@@ -201,6 +204,11 @@ export const MessageInput: React.FC<MessageInputProps> = ({
 
     // ── File picker ───────────────────────────────────────────────────────────
     const openFilePicker = (optionId: string) => {
+        if (optionId === 'location') {
+            setAttachMenuOpen(false);
+            onLocationClick?.();
+            return;
+        }
         inputRefMap[optionId]?.current?.click();
         setAttachMenuOpen(false);
     };
