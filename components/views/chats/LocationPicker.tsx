@@ -126,12 +126,13 @@ export const LocationPicker = ({ open, isDarkMode, isPending, conversationKey, o
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!isPending) { if (next) onOpenChange(true); else closePicker(); } }}>
-      <DialogContent role="dialog" aria-modal="true" aria-labelledby="location-picker-title" className={`max-w-md p-5 sm:p-6 ${dark ? "bg-[#202c33] border-white/10" : "bg-white border-slate-200"}`}>
-        <DialogHeader>
+      <DialogContent role="dialog" aria-modal="true" aria-labelledby="location-picker-title" className={`max-h-[calc(100dvh-3rem)] max-w-md overflow-hidden p-5 sm:p-6 ${dark ? "bg-[#202c33] border-white/10" : "bg-white border-slate-200"}`}>
+        <DialogHeader className="shrink-0 pr-10">
           <DialogTitle id="location-picker-title" className={panel}>Share a location</DialogTitle>
           <DialogDescription className={dark ? "text-white/55" : "text-slate-500"}>Choose a point to preview before sending it in WhatsApp.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
           <Button type="button" onClick={locate} disabled={locating || isPending} className="w-full bg-[#00a884] text-white hover:bg-[#008f72]"><Crosshair size={16} />{locating ? "Finding current location…" : "Use current location"}</Button>
           {accuracy !== null && <p className={`-mt-2 text-xs ${dark ? "text-white/50" : "text-slate-500"}`}>Reported accuracy: about {Math.round(accuracy)} m</p>}
           <div className="space-y-2">
@@ -151,7 +152,11 @@ export const LocationPicker = ({ open, isDarkMode, isPending, conversationKey, o
           </div>}
           {error && <p role="alert" className="flex items-start gap-2 text-sm text-red-500"><AlertCircle size={16} className="mt-0.5 shrink-0" />{error}</p>}
           {!coordinates && (latitude || longitude) && !error && <p className="text-xs text-amber-600">Enter a valid latitude (-90 to 90) and longitude (-180 to 180).</p>}
-            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={closePicker} disabled={isPending} className={dark ? "border-white/15 text-white" : "border-slate-300 text-slate-700"}>Cancel</Button><Button type="button" onClick={submit} disabled={!coordinates || isPending} isLoading={isPending} loadingText="Sending…" className="bg-[#00a884] text-white hover:bg-[#008f72]">Send Location</Button></div>
+          </div>
+          <div className="flex shrink-0 flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={closePicker} disabled={isPending} className={dark ? "border-white/15 text-white" : "border-slate-300 text-slate-700"}>Cancel</Button>
+            <Button type="button" onClick={submit} disabled={!coordinates || isPending} isLoading={isPending} loadingText="Sending…" className="bg-[#00a884] text-white hover:bg-[#008f72]">Send Location</Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
