@@ -536,6 +536,15 @@ export const _axios = async (
           status,
         });
       }
+    } else if (!isFormData && body?.message_type === "location") {
+      // The request body and config carry precise coordinates and customer identifiers.
+      console.error("Axios error:", {
+        category: normalized.category,
+        method,
+        url: endpoint,
+        status,
+        code: err?.code,
+      });
     } else {
       // Log detailed debug info (include request for CORS/network issues)
       console.error("Axios error:", {
