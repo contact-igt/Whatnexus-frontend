@@ -77,6 +77,7 @@ export const formatChatPreview = (message: string, messageType?: string): string
             location: '📍 Location',
         };
         if (typeLabels[mt]) {
+            if (mt === 'location') return typeLabels[mt];
             return cleaned.trim() ? `${typeLabels[mt]}: ${cleaned.trim()}` : typeLabels[mt];
         }
     }

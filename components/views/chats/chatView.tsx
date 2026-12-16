@@ -30,6 +30,8 @@ import { MessageInput } from './MessageInput';
 import { ChatDetails } from './ChatDetails';
 import { ChatSummaryOverlay } from './ChatSummaryOverlay';
 import { ThemedLoader } from '@/components/ui/themedLoader';
+import { LocationPicker } from './LocationPicker';
+import type { ChatLocation } from './locationUtils';
 
 const arePhonesEqual = (p1: any, p2: any) => {
     const s1 = String(p1 || "").replace(/\D/g, "");
@@ -71,7 +73,7 @@ export const ChatView = () => {
             setFilteredChats(chatList.data);
         }
     }, [chatList?.data]);
-    const { mutate: sendMessageMutate, isPending } = useAddMessageMutation();
+    const { mutate: sendMessageMutate, mutateAsync: sendMessageAsync, isPending } = useAddMessageMutation();
     const [messageSearchText, setMessageSearchText] = useState("");
     const [filteredMessage, setFilteredMessage] = useState<any[]>([]);
     const [chatSearchText, setChatSearchText] = useState("");
@@ -87,6 +89,7 @@ export const ChatView = () => {
     const { mutate: updateSeenMutate } = useUpdateSeenMutation();
     const [message, setMessage] = useState<string>("");
     const [attachments, setAttachments] = useState<File[]>([]);
+    const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
     const [isWeeklySummaryOpen, setIsWeeklySummaryOpen] = useState(false);
     const [isNeuralSummarySidebarOpen, setIsNeuralSummarySidebarOpen] = useState(false);
 
@@ -233,6 +236,27 @@ export const ChatView = () => {
             setMessage("");
         }
     }
+
+    const handleSendLocation = async (location: ChatLocation, conversationKey: string) => {
+        const current = selectedChatRef.current;
+        if (!current?.contact_id || conversationKey !== `${current.contact_id}:${current.phone}`) {
+            toast.error('The selected conversation changed. Reopen the location picker to send.');
+            return false;
+        }
+        try {
+            await sendMessageAsync({
+                phone: current.phone,
+                contact_id: current.contact_id,
+                name: current.name,
+                phone_number_id: whatsappApiDetails?.phone_number_id,
+                message_type: 'location',
+                location,
+            });
+            return true;
+        } catch {
+            return false;
+        }
+    };
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -660,6 +684,7 @@ export const ChatView = () => {
 
     useEffect(() => {
         setNewMessage([]);
+        setIsLocationPickerOpen(false);
         setIsAiTyping(false);
         if (syncTimerRef.current) {
             clearTimeout(syncTimerRef.current);
@@ -817,6 +842,15 @@ export const ChatView = () => {
                                 attachments={attachments}
                                 onAttachmentsChange={setAttachments}
                                 onVoiceSend={handleVoiceSend}
+                                onLocationClick={() => setIsLocationPickerOpen(true)}
+                            />
+                            <LocationPicker
+                                open={isLocationPickerOpen}
+                                onOpenChange={setIsLocationPickerOpen}
+                                isDarkMode={isDarkMode}
+                                isPending={isPending}
+                                conversationKey={selectedChat?.contact_id && selectedChat?.phone ? `${selectedChat.contact_id}:${selectedChat.phone}` : ''}
+                                onSend={handleSendLocation}
                             />
                         </>
                     ) : (

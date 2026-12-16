@@ -1,4 +1,5 @@
 import { _axios } from "@/helper/axios";
+import type { ChatLocation } from "@/components/views/chats/locationUtils";
 
 export interface SendMessageData {
   phone: string;
@@ -6,6 +7,11 @@ export interface SendMessageData {
   contact_id?: string;
   name?: string;
   phone_number_id?: string;
+}
+
+export interface SendLocationMessageData extends SendMessageData {
+  message_type: "location";
+  location: ChatLocation;
 }
 
 export class MessagesApiData {
@@ -27,7 +33,7 @@ export class MessagesApiData {
 
   };
 
-  addMessage = async (data: SendMessageData | FormData) => {
+  addMessage = async (data: SendMessageData | SendLocationMessageData | FormData) => {
     // _axios auto-detects FormData and omits Content-Type so the browser sets the boundary
     return await _axios("post", "/whatsapp/chats/send", data);
   };
