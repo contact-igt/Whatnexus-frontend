@@ -110,6 +110,20 @@ export const useGetPromptConfigurationQuery = () => {
   return { data, isLoading, isError };
 };
 
+export const useAcknowledgePromptReviewMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => PromptApis.acknowledgePromptReview(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["prompt-configurations"] });
+      toast.success("Prompt review confirmed.");
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || "Failed to confirm prompt review");
+    },
+  });
+};
+
 export const usePromptByIdQuery = (id: string, type: string) => {
   const tenantId = useSelector((state: any) => state.auth?.user?.tenant_id);
   const { data, isLoading, isError } = useQuery({

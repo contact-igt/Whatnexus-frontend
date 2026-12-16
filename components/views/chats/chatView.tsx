@@ -30,6 +30,8 @@ import { MessageInput } from './MessageInput';
 import { ChatDetails } from './ChatDetails';
 import { ChatSummaryOverlay } from './ChatSummaryOverlay';
 import { ThemedLoader } from '@/components/ui/themedLoader';
+import { LocationPicker } from './LocationPicker';
+import type { ChatLocation } from './locationUtils';
 
 const arePhonesEqual = (p1: any, p2: any) => {
     const s1 = String(p1 || "").replace(/\D/g, "");
@@ -71,11 +73,12 @@ export const ChatView = () => {
             setFilteredChats(chatList.data);
         }
     }, [chatList?.data]);
-    const { mutate: sendMessageMutate, isPending } = useAddMessageMutation();
+    const { mutate: sendMessageMutate, mutateAsync: sendMessageAsync, isPending } = useAddMessageMutation();
     const [messageSearchText, setMessageSearchText] = useState("");
     const [filteredMessage, setFilteredMessage] = useState<any[]>([]);
     const [chatSearchText, setChatSearchText] = useState("");
     const [selectedChat, setSelectedChat] = useState<any>(null);
+    const [isContactDrawerOpen, setIsContactDrawerOpen] = useState(false);
     const {
         data: messagesData,
         isLoading: isMessagesLoading,
@@ -87,6 +90,7 @@ export const ChatView = () => {
     const { mutate: updateSeenMutate } = useUpdateSeenMutation();
     const [message, setMessage] = useState<string>("");
     const [attachments, setAttachments] = useState<File[]>([]);
+    const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
     const [isWeeklySummaryOpen, setIsWeeklySummaryOpen] = useState(false);
     const [isNeuralSummarySidebarOpen, setIsNeuralSummarySidebarOpen] = useState(false);
 
@@ -140,6 +144,7 @@ export const ChatView = () => {
 
     const handleSelectChat = (chat: any) => {
         if (arePhonesEqual(selectedChat?.phone, chat.phone)) return;
+        setIsContactDrawerOpen(false);
         navigatingPhoneRef.current = String(chat.phone);
         setSelectedChat({
             phone: chat?.phone,
@@ -156,6 +161,19 @@ export const ChatView = () => {
         setChatSummary(null);
         router.replace(`?phone=${chat.phone}`, { scroll: false });
     };
+
+    useEffect(() => {
+        if (!selectedChat) setIsContactDrawerOpen(false);
+    }, [selectedChat]);
+
+    useEffect(() => {
+        if (!isContactDrawerOpen) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsContactDrawerOpen(false);
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isContactDrawerOpen]);
 
     useEffect(() => {
         if (!selectedChat?.phone) return;
@@ -233,6 +251,27 @@ export const ChatView = () => {
             setMessage("");
         }
     }
+
+    const handleSendLocation = async (location: ChatLocation, conversationKey: string) => {
+        const current = selectedChatRef.current;
+        if (!current?.contact_id || conversationKey !== `${current.contact_id}:${current.phone}`) {
+            toast.error('The selected conversation changed. Reopen the location picker to send.');
+            return false;
+        }
+        try {
+            await sendMessageAsync({
+                phone: current.phone,
+                contact_id: current.contact_id,
+                name: current.name,
+                phone_number_id: whatsappApiDetails?.phone_number_id,
+                message_type: 'location',
+                location,
+            });
+            return true;
+        } catch {
+            return false;
+        }
+    };
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -660,6 +699,7 @@ export const ChatView = () => {
 
     useEffect(() => {
         setNewMessage([]);
+        setIsLocationPickerOpen(false);
         setIsAiTyping(false);
         if (syncTimerRef.current) {
             clearTimeout(syncTimerRef.current);
@@ -719,7 +759,7 @@ export const ChatView = () => {
     }
 
     return (
-        <div className={cn("flex h-[calc(100vh-56px)] overflow-hidden", isDarkMode ? "bg-[#0b141a]" : "bg-[#f0f2f5]")}>
+        <div className={cn("relative flex h-[calc(100vh-56px)] min-w-0 overflow-hidden", isDarkMode ? "bg-[#0b141a]" : "bg-[#f0f2f5]")}>
             <ChatSidebar
                 isDarkMode={isDarkMode}
                 chatSearchText={chatSearchText}
@@ -748,6 +788,7 @@ export const ChatView = () => {
                                 selectedChat={selectedChat}
                                 messageSearchText={messageSearchText}
                                 setMessageSearchText={setMessageSearchText}
+                                onOpenContactDetails={() => setIsContactDrawerOpen(true)}
                                 onRefresh={async () => {
                                     await Promise.all([refetchChats(), refetchMessages()]);
                                 }}
@@ -817,6 +858,15 @@ export const ChatView = () => {
                                 attachments={attachments}
                                 onAttachmentsChange={setAttachments}
                                 onVoiceSend={handleVoiceSend}
+                                onLocationClick={() => setIsLocationPickerOpen(true)}
+                            />
+                            <LocationPicker
+                                open={isLocationPickerOpen}
+                                onOpenChange={setIsLocationPickerOpen}
+                                isDarkMode={isDarkMode}
+                                isPending={isPending}
+                                conversationKey={selectedChat?.contact_id && selectedChat?.phone ? `${selectedChat.contact_id}:${selectedChat.phone}` : ''}
+                                onSend={handleSendLocation}
                             />
                         </>
                     ) : (
@@ -842,8 +892,22 @@ export const ChatView = () => {
                 </GlassCard>
             </div>
 
-            {!isNeuralSummarySidebarOpen && selectedChat && (
+            {selectedChat && (
+                <div
+                    aria-hidden={!isContactDrawerOpen}
+                    inert={!isContactDrawerOpen}
+                    className={cn(
+                        "absolute inset-0 z-30 flex justify-end overflow-hidden transition-[width] duration-[250ms] ease-in-out motion-reduce:transition-none lg:static lg:inset-auto lg:z-auto lg:h-full lg:shrink-0 lg:transition-[width]",
+                        isContactDrawerOpen ? "bg-black/20 lg:bg-transparent lg:w-[360px]" : "lg:w-0 pointer-events-none"
+                    )}
+                >
+                    <div className={cn(
+                        "h-full w-full max-w-full transition-transform duration-[250ms] ease-in-out motion-reduce:transition-none sm:w-[min(400px,85vw)] lg:w-[360px] lg:min-w-[360px]",
+                        isContactDrawerOpen ? "translate-x-0" : "translate-x-full"
+                    )}>
+                {!isNeuralSummarySidebarOpen && (
                 <ChatDetails
+                    key={selectedChat.phone}
                     isDarkMode={isDarkMode}
                     selectedChat={selectedChat}
                     isAdmin={isAdmin}
@@ -859,11 +923,18 @@ export const ChatView = () => {
                     summarizeChat={summarizeChat}
                     isSummarizing={isSummarizing}
                     setIsWeeklySummaryOpen={setIsWeeklySummaryOpen}
-                    openNeuralSummarySidebar={() => setIsNeuralSummarySidebarOpen(true)}
+                    openNeuralSummarySidebar={() => {
+                        setIsContactDrawerOpen(false);
+                        setIsNeuralSummarySidebarOpen(true);
+                    }}
                     toggleSilenceAiMutate={toggleSilenceAiMutate}
                     isTogglingSilence={isTogglingSilence}
                     isNeuralSummaryEnabled={aiSettings.neural_summary}
+                    onClose={() => setIsContactDrawerOpen(false)}
                 />
+                )}
+                    </div>
+                </div>
             )}
 
             <WeeklyChatSummaryModal

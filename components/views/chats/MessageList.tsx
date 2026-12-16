@@ -1,9 +1,24 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
-import { SearchX, MessageSquareText, FileText, Copy, Download, User, Bot, UserCog, Link, Phone, Reply, Mic, Play, Pause } from 'lucide-react';
+import { SearchX, MessageSquareText, FileText, Copy, Download, User, Bot, UserCog, Link, Phone, Reply, Mic, Play, Pause, MapPin } from 'lucide-react';
 import { cn } from "@/lib/utils";
 import { MessageStatusTicks, formattedTime } from './ChatUtils';
 import { getWebhookBaseURL } from '@/helper/axios';
 import { store } from '@/redux/store';
+import { googleMapsUrl, validateCoordinates } from './locationUtils';
+
+const parseLocationMetadata = (value: unknown) => {
+    try {
+        const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+        if (!parsed || parsed.type !== 'location') return null;
+        const coords = validateCoordinates(String(parsed.latitude ?? ''), String(parsed.longitude ?? ''));
+        if (!coords) return null;
+        return {
+            ...coords,
+            name: typeof parsed.name === 'string' ? parsed.name.trim().slice(0, 256) : '',
+            address: typeof parsed.address === 'string' ? parsed.address.trim().slice(0, 1024) : '',
+        };
+    } catch { return null; }
+};
 
 // Sender icon component for message bubbles
 const SenderIndicator: React.FC<{ sender: string; senderName?: string; isDarkMode: boolean; isOutgoing: boolean }> = ({ sender, senderName, isDarkMode, isOutgoing }) => {
@@ -410,6 +425,7 @@ const MessageContent: React.FC<{ msg: any; searchText: string; isDarkMode: boole
 
     const isTemplate = isTemplateMessage(msg);
     const isInteractive = msg.message_type === 'interactive';
+    const location = type === 'location' ? parseLocationMetadata(msg.interactive_payload) : null;
 
     // Highlight search text
     const renderText = (text: string) => {
@@ -443,6 +459,22 @@ const MessageContent: React.FC<{ msg: any; searchText: string; isDarkMode: boole
             );
         });
     };
+
+    if (type === 'location') {
+        return (
+            <div className={cn("mb-1 min-w-[220px] max-w-[320px] rounded-lg p-3", isDarkMode ? "bg-black/15" : "bg-black/[0.035]")}>
+                <div className="flex items-start gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#00a884]/15 text-[#00a884]"><MapPin size={19} /></span>
+                    <div className="min-w-0 flex-1">
+                        <p className="break-words text-sm font-semibold">{location?.name || "Location shared"}</p>
+                        {location?.address && <p className={cn("mt-1 break-words text-xs", isDarkMode ? "text-white/65" : "text-slate-600")}>{location.address}</p>}
+                        {location && <p className={cn("mt-1 text-[11px] tabular-nums", isDarkMode ? "text-white/45" : "text-slate-500")}>{location.latitude}, {location.longitude}</p>}
+                        {location && <a href={googleMapsUrl(location.latitude, location.longitude)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex text-xs font-semibold text-emerald-600 underline underline-offset-2">Open in Google Maps</a>}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     // ─── Template Message Layout (WhatsApp-style) ───
     if (isTemplate) {
@@ -758,7 +790,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                             const isOutgoing = msg.sender !== 'user';
                             const isTemplate = isTemplateMessage(msg);
                             // Check message_type OR if it has interactive_payload
-                            const isInteractive = msg.message_type === 'interactive' || !!msg.interactive_payload;
+                            const isInteractive = msg.message_type === 'interactive' || (!!msg.interactive_payload && msg.message_type !== 'location');
 
                             // Extract template buttons for rendering outside bubble
                             const msgTemplateButtons = isTemplate ? extractButtonsFromText(msg.message || '') : [];

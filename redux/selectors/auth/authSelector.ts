@@ -13,6 +13,8 @@ export function useAuth() {
       activeStatus: state.auth.activeStatus,
       currentStatusDataState: state.auth.currentStatusDataState,
       accountErrorMessage: state.auth.accountErrorMessage,
+      refreshToken: state.auth.refreshToken,
+      sessionInitialized: state.auth.sessionInitialized,
     }),
     shallowEqual
   );

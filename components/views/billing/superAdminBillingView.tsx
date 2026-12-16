@@ -28,11 +28,8 @@ import {
 import { useAuth } from "@/redux/selectors/auth/authSelector";
 import { useTheme } from "@/hooks/useTheme";
 import { useDebounce } from "@/hooks/useDebounce";
-import { useRouter } from "next/navigation";
-import { useDispatch } from "react-redux";
 import { jwtDecode } from "jwt-decode";
-import { clearAuthData } from "@/redux/slices/auth/authSlice";
-import { disconnectSocket } from "@/utils/socket";
+import { terminateAuthSession } from "@/helper/axios";
 import { toast } from "@/lib/toast";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -1142,8 +1139,6 @@ const SystemHealthDashboard = ({ isDarkMode }: { isDarkMode: boolean }) => {
 export const SuperAdminBillingView = () => {
     const { isDarkMode } = useTheme();
     const { token, user } = useAuth();
-    const router = useRouter();
-    const dispatch = useDispatch();
 
     // Synchronously validate the JWT token is a management token.
     // This runs before any child components mount, preventing 403 queries from firing.
@@ -1158,9 +1153,7 @@ export const SuperAdminBillingView = () => {
     }, [token]);
 
     const handleRelogin = () => {
-        disconnectSocket();
-        dispatch(clearAuthData());
-        router.replace("/management/login");
+        terminateAuthSession("manual");
     };
 
     // If token is not a management token, show re-login screen immediately

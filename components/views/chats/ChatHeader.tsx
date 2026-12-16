@@ -8,6 +8,7 @@ interface ChatHeaderProps {
     messageSearchText: string;
     setMessageSearchText: (text: string) => void;
     onRefresh?: () => Promise<void>;
+    onOpenContactDetails: () => void;
 }
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
@@ -16,6 +17,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
     messageSearchText,
     setMessageSearchText,
     onRefresh,
+    onOpenContactDetails,
 }) => {
     const [isSearchOpen, setIsSearchOpen] = React.useState(false);
     const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -44,7 +46,13 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
     return (
         <div className={cn("px-4 py-2 border-b flex items-center justify-between shrink-0 h-[60px]", isDarkMode ? "bg-[#202c33] border-white/5" : "bg-[#f0f2f5] border-slate-200")}>
-            <div className="flex items-center space-x-3 cursor-pointer min-w-0">
+            <button
+                type="button"
+                onClick={onOpenContactDetails}
+                aria-label={`Open contact information for ${selectedChat?.name || selectedChat?.phone}`}
+                className="flex items-center space-x-3 text-left cursor-pointer min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                title="Contact information"
+            >
                 <div className={cn("w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm overflow-hidden shrink-0", isDarkMode ? 'bg-[#3b4a54] text-slate-300' : 'bg-slate-200 text-slate-500')}>
                     {selectedChat?.name ? selectedChat?.name?.split("")[0].toUpperCase() : <User size={20} />}
                 </div>
@@ -58,7 +66,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                         </p>
                     </div>
                 )}
-            </div>
+            </button>
             
             <div className="flex items-center space-x-2">
                 <div className={cn(

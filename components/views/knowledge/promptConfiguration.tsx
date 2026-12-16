@@ -6,7 +6,7 @@ import { Upload, FileText, FileUp, Loader2, Trash2 } from 'lucide-react';
 import { GlassCard } from "@/components/ui/glassCard";
 import { cn } from "@/lib/utils";
 import { ActionMenu } from "@/components/ui/actionMenu";
-import { useGetPromptConfigurationQuery, useActivatePromptMutation, useCreatePromptMutation, useDeletedPromptList } from '@/hooks/usePromptQuery';
+import { useGetPromptConfigurationQuery, useActivatePromptMutation, useCreatePromptMutation, useDeletedPromptList, useAcknowledgePromptReviewMutation } from '@/hooks/usePromptQuery';
 import { useGetTenantSettingsQuery, useUpdateTenantAiSettingsMutation } from '@/hooks/useTenantSettingsQuery';
 import { toast } from "@/lib/toast";
 import { useAuth } from '@/redux/selectors/auth/authSelector';
@@ -69,6 +69,8 @@ export const PromptConfiguration = ({ isDarkMode, setSelectedItem, isDragging, u
     const [isUploading, setIsUploading] = useState(false);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const { data: promptsData, isLoading: isPromptsLoading, isError } = useGetPromptConfigurationQuery();
+    const { mutate: acknowledgePromptReview, isPending: isAcknowledgingReview } = useAcknowledgePromptReviewMutation();
+    const promptReviewRequired = promptsData?.data?.prompt_review?.required === true;
     const { data: promptsDeletedData, isLoading: isPromptsDeletedLoading, isError: isPromptsDeletedError } = useDeletedPromptList();
     const { mutate: createPromptMutate, isPending: isCreatePromptPending } = useCreatePromptMutation();
     const { mutate: activatePromptMutate, isPending: isActivatePromptPending } = useActivatePromptMutation();
@@ -459,6 +461,20 @@ export const PromptConfiguration = ({ isDarkMode, setSelectedItem, isDragging, u
                             </p>
                         </div>
                     </div>
+
+                    {promptReviewRequired && (
+                        <div className={cn("mb-4 p-4 rounded-xl border text-xs", isDarkMode ? "bg-amber-500/10 border-amber-500/30 text-amber-200" : "bg-amber-50 border-amber-200 text-amber-800")}>
+                            <p className="font-semibold mb-1">Prompt review required</p>
+                            <p className="mb-3">Your business industry was changed. Your saved prompts are preserved, but instructions that do not apply to the new industry (for example medical appointment steps) are withheld from the AI until you review them.</p>
+                            <button
+                                onClick={() => acknowledgePromptReview()}
+                                disabled={isAcknowledgingReview}
+                                className="px-4 py-1.5 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 disabled:opacity-50"
+                            >
+                                {isAcknowledgingReview ? "Confirming..." : "I have reviewed my prompts"}
+                            </button>
+                        </div>
+                    )}
 
                     <div className="space-y-3 max-h-[420px] overflow-y-auto no-scrollbar pr-1">
                         {isPromptsLoading ? (

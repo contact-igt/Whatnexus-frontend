@@ -29,6 +29,7 @@ interface ChatDetailsProps {
     isTogglingSilence: boolean;
     isNeuralSummaryEnabled?: boolean;
     openNeuralSummarySidebar: () => void;
+    onClose: () => void;
 }
 
 export const ChatDetails: React.FC<ChatDetailsProps> = ({
@@ -51,6 +52,7 @@ export const ChatDetails: React.FC<ChatDetailsProps> = ({
     isTogglingSilence,
     isNeuralSummaryEnabled = true,
     openNeuralSummarySidebar,
+    onClose,
 }) => {
     const queryClient = useQueryClient();
     const [isEditingName, setIsEditingName] = useState(false);
@@ -84,8 +86,13 @@ export const ChatDetails: React.FC<ChatDetailsProps> = ({
     };
 
     return (
-        <div className={cn("w-1/4 min-w-[280px] border-l flex flex-col shrink-0", isDarkMode ? "bg-[#111b21] border-white/5" : "bg-white border-slate-200")}>
-            <div className="p-4 flex flex-col items-center border-b space-y-3">
+        <div className={cn("h-full w-full border-l flex flex-col min-w-0", isDarkMode ? "bg-[#111b21] border-white/5" : "bg-white border-slate-200")}>
+            <div className="flex justify-end p-2 pb-0 shrink-0">
+                <button type="button" onClick={onClose} aria-label="Close contact information" title="Close" className={cn("p-2 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500", isDarkMode ? "hover:bg-white/10 text-slate-300" : "hover:bg-slate-100 text-slate-600")}>
+                    <X size={18} />
+                </button>
+            </div>
+            <div className="px-4 pb-4 flex flex-col items-center border-b space-y-3 shrink-0">
                 <div className={cn("w-20 h-20 rounded-full flex items-center justify-center font-bold text-3xl overflow-hidden shadow-inner", isDarkMode ? 'bg-[#3b4a54] text-slate-300' : 'bg-slate-200 text-slate-500')}>
                     {selectedChat?.name ? selectedChat?.name?.split("")[0].toUpperCase() : <User size={40} />}
                 </div>
@@ -152,7 +159,7 @@ export const ChatDetails: React.FC<ChatDetailsProps> = ({
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-8 no-scrollbar">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-8 no-scrollbar">
                 {/* Agent Assignment Section */}
                 <div className="space-y-3">
                     <h4 className={cn("text-[10px] font-bold uppercase tracking-[0.15em] opacity-60", isDarkMode ? "text-slate-300" : "text-slate-600")}>

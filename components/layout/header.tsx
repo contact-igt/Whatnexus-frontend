@@ -8,10 +8,10 @@ import { useAuth } from '@/redux/selectors/auth/authSelector';
 import { useState, useEffect, useRef } from 'react';
 import { UserProfileDropdown } from '@/components/ui/user-profile-dropdown';
 import { useDispatch } from 'react-redux';
-import { clearAuthData } from '@/redux/slices/auth/authSlice';
+import { terminateAuthSession } from '@/helper/axios';
 import { useRouter, usePathname } from 'next/navigation';
 import { useTheme } from '@/hooks/useTheme';
-import { connectTenantSocketWithToken, disconnectSocket, socket } from '@/utils/socket';
+import { connectTenantSocketWithToken, socket } from '@/utils/socket';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { updateUserData, updateUserPreferences } from '@/redux/slices/auth/authSlice';
@@ -237,10 +237,7 @@ export const Header = () => {
             });
     };
     const handleLogout = () => {
-        disconnectSocket();
-        queryClient.clear();
-        dispatch(clearAuthData());
-        router.replace('/login');
+        terminateAuthSession("manual");
     };
 
     // ── WABA info from Redux (populated by useGetWhatsappConfigQuery) ──────────

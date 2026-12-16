@@ -67,14 +67,15 @@ export const useMessagesByPhoneQuery = (phone_number: string) => {
 
 export const useAddMessageMutation = () => {
     const queryClient = useQueryClient();
+    const tenantId = useSelector((state: any) => state.auth?.user?.tenant_id);
 
     return useMutation({
         mutationFn: (data: any) => {
             return MessagesApis.addMessage(data);
         },
-        onSuccess: (_, variables) => {
+        onSuccess: () => {
             queryClient.invalidateQueries({
-                queryKey: ["messages", variables.phone],
+                queryKey: tenantId ? ["messages", tenantId] : ["messages"],
             });
             queryClient.invalidateQueries({
                 queryKey: ["livechats"],
