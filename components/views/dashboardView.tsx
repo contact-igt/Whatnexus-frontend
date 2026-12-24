@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useTheme } from '@/hooks/useTheme';
 import { cn } from "@/lib/utils";
 import { GlobalCommandBar } from './dashboard/globalCommandBar';
@@ -62,7 +62,7 @@ const SectionHeader = ({ icon, title, subtitle, accentColor = '#3b82f6', isDarkM
 
 export const DashboardView = () => {
     const { isDarkMode } = useTheme();
-    const { user } = useAuth();
+    const { user, token } = useAuth();
     const router = useRouter();
     const isManagement = user?.role === 'super_admin' || user?.role === 'platform_admin';
     const [dateRange, setDateRange] = useState<DateRange>({ startDate: new Date(2000, 0, 1), endDate: todayEnd() });
@@ -85,8 +85,16 @@ export const DashboardView = () => {
 
     const handleLoaderComplete = useCallback(() => setLoaderDone(true), []);
 
-    // Show loader until: data has arrived AND the 100% animation finished
-    if (isLoading || (!loaderDone && !isError)) {
+    const hasSession = !!token && !!user?.tenant_id;
+    const [timedOut, setTimedOut] = useState(false);
+    useEffect(() => {
+        if (dashboardData || isError) return;
+        const timer = window.setTimeout(() => setTimedOut(true), hasSession ? 30000 : 5000);
+        return () => window.clearTimeout(timer);
+    }, [dashboardData, hasSession, isError, isFetching]);
+
+    const failed = !dashboardData && (isError || timedOut);
+    if (!failed && (!dashboardData || !loaderDone)) {
         return (
             <div className={cn("min-h-screen flex items-center justify-center p-6", isDarkMode ? "bg-[#09090b]" : "bg-[#f8fafc]")}>
                 <ThemedLoader 
@@ -100,7 +108,7 @@ export const DashboardView = () => {
         );
     }
 
-    if (isError) {
+    if (failed) {
         return (
             <div className="flex flex-col items-center justify-center h-full space-y-6"
                 style={{ background: isDarkMode ? '#09090b' : '#f8fafc' }}>
@@ -110,11 +118,17 @@ export const DashboardView = () => {
                 <div className="text-center space-y-2">
                     <h3 className={cn("text-lg font-semibold", isDarkMode ? "text-zinc-100" : "text-slate-900")}>Connection Failed</h3>
                     <p className={cn("text-sm max-w-xs mx-auto", isDarkMode ? "text-zinc-400" : "text-slate-600")}>
-                        We encountered a sync error. Please check your connection and try again.
+                        {!hasSession ? "Your session or workspace is missing. Reload and sign in again."
+                            : isError ? "Could not load dashboard data. Check your connection and try again."
+                            : "Dashboard data is taking too long. Please try again."}
                     </p>
                 </div>
                 <button
-                    onClick={() => refetch()}
+                    onClick={() => {
+                        if (!hasSession || isFetching) return window.location.reload();
+                        setTimedOut(false);
+                        void refetch();
+                    }}
                     className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition-colors">
                     <RefreshCcw size={16} />
                     <span>Retry Sync</span>
